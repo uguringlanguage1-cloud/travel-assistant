@@ -1,0 +1,57 @@
+name: GitHub Pages'a Yayınla
+
+# main dalına her push'ta ve manuel tetiklemede yayınlar.
+# Not: Yayın yalnızca GitHub Actions ile yapılır (gh-pages paketi kullanılmaz).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Aynı anda tek yayın; yeni yayın beklerken eskisi iptal edilir.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Bağımlılıkları yükle
+        run: npm ci
+
+      - name: Tip kontrolü
+        run: npx tsc -b
+
+      - name: Derle
+        run: npm run build
+        # Not: vite.config.ts içindeki base yolu ('/travel-assistant/')
+        # repo adıyla aynı olmalıdır. Farklı ada sahip bir repoya taşınırsa
+        # base yolu ve manifest start_url/scope güncellenmelidir.
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
