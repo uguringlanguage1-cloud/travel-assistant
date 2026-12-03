@@ -1,122 +1,152 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useState } from 'react'
+import type { Trip } from './types/trip'
+import { emptyTrip, useTrips } from './hooks/useTrips'
+import { TripList } from './components/TripList'
+import { TripEditor } from './components/TripEditor'
+import { MapView } from './components/MapView'
 
-function App() {
-  const [count, setCount] = useState(0)
+type Screen = 'list' | 'edit'
+type MobileTab = 'editor' | 'map'
+
+/**
+ * Uygulama kökü: gezi listesi ↔ düzenleyici akışı.
+ * Mobilde düzenleyici ve harita sekmelerle ayrılır; masaüstünde yan yana.
+ */
+export default function App() {
+  const { trips, upsertTrip, deleteTrip, duplicateTrip, exportTrips, importTrips } = useTrips()
+  const [screen, setScreen] = useState<Screen>('list')
+  const [activeTrip, setActiveTrip] = useState<Trip | null>(null)
+  const [mobileTab, setMobileTab] = useState<MobileTab>('editor')
+  const [importMessage, setImportMessage] = useState<string | null>(null)
+
+  const handleNew = useCallback(() => {
+    setActiveTrip(emptyTrip())
+    setScreen('edit')
+    setMobileTab('editor')
+  }, [])
+
+  const handleOpen = useCallback(
+    (id: string) => {
+      const trip = trips.find((t) => t.id === id)
+      if (trip) {
+        setActiveTrip(trip)
+        setScreen('edit')
+        setMobileTab('editor')
+      }
+    },
+    [trips]
+  )
+
+  const handleSave = useCallback(() => {
+    if (activeTrip) {
+      upsertTrip(activeTrip)
+      setScreen('list')
+      setActiveTrip(null)
+    }
+  }, [activeTrip, upsertTrip])
+
+  const handleImport = useCallback(
+    (file: File) => {
+      importTrips(file)
+        .then((count) => setImportMessage(`${count} gezi içe aktarıldı.`))
+        .catch((err: Error) => setImportMessage(`İçe aktarma hatası: ${err.message}`))
+        .finally(() => {
+          window.setTimeout(() => setImportMessage(null), 4000)
+        })
+    },
+    [importTrips]
+  )
+
+  if (screen === 'list') {
+    return (
+      <div className="app">
+        <header className="app__header">
+          <h1 className="app__title">🗺️ Tatil Rota Planlayıcı</h1>
+        </header>
+        {importMessage && <div className="app__notice">{importMessage}</div>}
+        <main className="app__main">
+          <TripList
+            trips={trips}
+            activeTripId={null}
+            onOpen={handleOpen}
+            onNew={handleNew}
+            onDelete={deleteTrip}
+            onDuplicate={duplicateTrip}
+            onExportAll={() => exportTrips()}
+            onImport={handleImport}
+          />
+        </main>
+        <footer className="app__footer">
+          <p>
+            Konum araması{' '}
+            <a
+              href="https://operations.osmfoundation.org/policies/nominatim/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Nominatim
+            </a>{' '}
+            ile yapılır; harita ve konum verileri{' '}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+            >
+              © OpenStreetMap katkıda bulunanları
+            </a>{' '}
+            ’na aittir.
+          </p>
+        </footer>
+      </div>
+    )
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
+    <div className="app">
+      <header className="app__header app__header--editor">
+        <button type="button" className="btn btn--small" onClick={() => setScreen('list')}>
+          ← Geziler
+        </button>
+        <h1 className="app__title app__title--small">{activeTrip?.name ?? 'Gezi'}</h1>
+      </header>
+
+      <div className="app__tabs" role="tablist">
         <button
           type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+          role="tab"
+          aria-selected={mobileTab === 'editor'}
+          className={`app__tab${mobileTab === 'editor' ? ' app__tab--active' : ''}`}
+          onClick={() => setMobileTab('editor')}
         >
-          Count is {count}
+          ✏️ Düzenle
         </button>
-      </section>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === 'map'}
+          className={`app__tab${mobileTab === 'map' ? ' app__tab--active' : ''}`}
+          onClick={() => setMobileTab('map')}
+        >
+          🗺️ Harita
+        </button>
+      </div>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      <main className="app__split">
+        <section
+          className={`app__pane app__pane--editor${mobileTab === 'editor' ? ' app__pane--visible' : ''}`}
+          aria-hidden={mobileTab !== 'editor'}
+        >
+          {activeTrip && (
+            <TripEditor trip={activeTrip} onChange={setActiveTrip} onSaved={handleSave} />
+          )}
+        </section>
+        <section
+          className={`app__pane app__pane--map${mobileTab === 'map' ? ' app__pane--visible' : ''}`}
+          aria-hidden={mobileTab !== 'map'}
+        >
+          {activeTrip && <MapView trip={activeTrip} />}
+        </section>
+      </main>
+    </div>
   )
 }
-
-export default App
